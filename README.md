@@ -170,7 +170,26 @@ In the existing writer cleanup block, insert `DMD.FinishReport();` just after `w
             }
 ```
 
-## 5. Rebuild
+## 5. Revise swimModeSwitch.cs File
+Insert the following code after `DTT` is computed and before any if blocks like "if (senderWindow.InstStimParams.clmode == xxxxx){...}":
+```csharp
+if (DMD.PythonEvaluation)
+{
+    DMD.Tick(senderWindow.InstStimParams.clmode, DTT);
+    return;
+}
+
+if (stopEphysAll || !stopwatch.IsRunning)
+{
+    DMD.Off();
+    return;
+}
+
+DMD.Tick(senderWindow.InstStimParams.clmode, DTT);
+```
+
+
+## 6. Rebuild
 
 1. Choose **Build → Rebuild Solution**. If `DMDControl` is unresolved, check step 2. If `Json` or `DataMember` is unresolved, check step 3.
 2. Check the shared folder in `DMDcontrol.cs` (default `S:\DMD COMMOM`) for `applied roi.json` and `dmd pattern.json`. Close other DMD controllers. Use a fresh controller instance per run.
@@ -178,13 +197,13 @@ In the existing writer cleanup block, insert `DMD.FinishReport();` just after `w
 4. With five ROIs, allow at least 110 seconds from the first TTL for the 30-second baseline and three rounds. Stop normally. Check for `res.10chFlt`, `res.10chFlt.dmd.bin`, `res.10chFlt.dmd.csv` and `res.10chFlt.dmd.status.txt` with the same run prefix. The status report counts software acknowledgments. Verify optical output separately.
 
 
-## 6. Using DMD in swimModeSwitch.cs
+## 7. Using DMD in swimModeSwitch.cs
 
 The `DMD` object provides methods for controlling ROI stimulation directly
 inside individual behavioral assays. Device initialization, ROI loading,
 randomization, timing and recording are handled internally.
 
-### 6.1 Register a new assay
+### 7.1 Register a new assay
 
 Before using DMD in a new assay, register its `clmode` in
 `StimEphysOscilloscopeControl.cs`, immediately before `DMD.Begin()`.
@@ -195,7 +214,7 @@ DMD.RegisterAssay(20261217);
 
 Replace `20261217` with your own assay number.
 
-### 6.2 Available methods
+### 7.2 Available methods
 
 | Method | Description |
 | --- | --- |
@@ -207,7 +226,7 @@ Replace `20261217` with your own assay number.
 | `DMD.Tick()` | Update the controller state and check completed stimulation. |
 | `DMD.Stop()` | Terminate the DMD session and release resources. |
 
-### 6.3 Available properties
+### 7.3 Available properties
 
 | Property | Description |
 | --- | --- |
@@ -221,7 +240,7 @@ Replace `20261217` with your own assay number.
 
 ---
 
-### 6.4 Single pulse
+### 7.4 Single pulse
 
 ```csharp
 DMD.PulseOnce(
@@ -253,7 +272,7 @@ if (insideTargetArea && DMD.Ready)
 Here, `insideTargetArea` and `trialNumber` are variables defined by
 your own assay.
 
-### 6.5 Periodic stimulation
+### 7.5 Periodic stimulation
 
 ```csharp
 DMD.Every(
@@ -276,7 +295,7 @@ The controller determines when the next stimulation is due.
 
 The stimulation duration must satisfy `0 < onMs <= periodMs`.
 
-### 6.6 Single pulse train
+### 7.6 Single pulse train
 
 ```csharp
 DMD.PulseTrain(
@@ -301,7 +320,7 @@ to the next randomized ROI.
 
 Allow the previous stimulation to finish before starting a new train.
 
-### 6.7 Periodic pulse trains
+### 7.7 Periodic pulse trains
 
 ```csharp
 DMD.EveryTrain(
@@ -327,7 +346,7 @@ The following restrictions apply to hardware-triggered trains.
 These are software limits. Actual optical performance must be verified
 on the microscope.
 
-### 6.8 Stimulating a specific ROI
+### 7.8 Stimulating a specific ROI
 
 By default, the controller loads all ROIs from `applied roi.json`,
 randomizes their order and cycles through the resulting sequence.
@@ -347,7 +366,7 @@ DMD.Every(
 Use the actual ROI identifier from your experiment. The ROI identifier
 is different from the displayed ROI number, class ID and stack ID.
 
-### 6.9 Interrupting stimulation
+### 7.9 Interrupting stimulation
 
 ```csharp
 DMD.Off();
@@ -370,7 +389,7 @@ Avoid calling `DMD.Stop()` during normal assay logic because it closes
 the entire DMD session. Session termination is already handled by
 `stopEphysLocal()`.
 
-### 6.10 Complete example
+### 7.10 Complete example
 
 The following example implements a custom assay that delivers a 500 ms
 pulse approximately every 10 seconds after the initial baseline.
@@ -400,7 +419,7 @@ DMD.EveryTrain(
 );
 ```
 
-### 6.11 Important notes
+### 7.11 Important notes
 
 - Keep the existing `DMD.Tick()` call before individual assay branches.
 - Register each new DMD assay before acquisition starts.
