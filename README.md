@@ -1,19 +1,16 @@
 # Add DMD control to BehaveAndScanSPIM
 
-Use this guide with the **10-channel** version of `StimAndSwim/StimEphysOscilloscopeControl.cs` and the Python evaluation package. Keep your lab’s controller, camera triggers and custom assays. Back up your project before editing.
-
-**Already using the attached `StimEphysOscilloscopeControl(2).cs`?** Complete sections 1–3, then change **(a)** and add **(b1), (e) and (g1)**. The other calls are already present. Check their positions once. Adding them twice can start or save a session twice.
+Back up your project before editing.
 
 ## 1. Copy the files
 
-Extract the DMD package. Open your own project’s `StimAndSwim` folder, the one containing `swimModeSwitch.cs`. Copy individual files into it so you don’t create a nested `StimAndSwim/StimAndSwim` folder.
+Extract the DMD package. Open your own project’s `StimAndSwim` folder. Copy individual files into it so you don’t create a nested `StimAndSwim/StimAndSwim` folder.
 
 | File | What to do |
 | --- | --- |
 | `DMDcontrol.cs` | Copy the class here. Keep only one compiled copy. |
 | `dmd_drawer.py` | Copy the Python worker here for the single-pulse test. If distributing the executable separately, put the worker beside the EXE too. |
 | `dmd_bridge.py` | Keep the existing copy for legacy modes and hardware trains. |
-| `swimModeSwitch.cs` | Keep your custom assays. Merge the test branch in section 5 if needed. |
 | `StimEphysOscilloscopeControl.cs` | Edit your existing file in section 4. The attached `(2)` file is a reference copy. |
 
 ## 2. Add DMDcontrol.cs to the project
@@ -25,36 +22,20 @@ Extract the DMD package. Open your own project’s `StimAndSwim` folder, the one
 
 ## 3. Add the Visual Studio references
 
-### Fix CS0234 for Json, DataContract or DataMember
+### Add reference packages
 
 1. In **Solution Explorer**, expand **BehaveAndScanSPIM** and right-click **References → Add Reference…**.
 2. In **Reference Manager**, select **Assemblies → Framework** on the left.
 3. Search for `System.Runtime.Serialization`. **Check the box** beside **System.Runtime.Serialization**, then click **OK**.
 4. Expand **References** and confirm that `System.Runtime.Serialization` appears without a warning icon. Choose **Build → Rebuild Solution**.
 
-This single .NET Framework assembly provides `System.Runtime.Serialization.Json`, `DataContract` and `DataMember`. The `using` lines are already in `DMDcontrol.cs`. Adding another `using` or installing Newtonsoft.Json won’t resolve a missing assembly reference.
-
-### Check National Instruments DAQmx
-
-The existing controller uses NI-DAQmx. If it already builds and **NationalInstruments.DAQmx** appears without a warning, leave it in place.
-
-- For **CS0246** on `NationalInstruments`, right-click **References → Add Reference… → Browse → Browse…** and select `NationalInstruments.DAQmx.dll`. Add the matching `NationalInstruments.Common.dll` if required. Use the same NI release and architecture for both.
-- On our **x86** behavior PC, look under `C:\Program Files (x86)\National Instruments\MeasurementStudioVS2012\DotNET\Assemblies\Current\`. Other installations may use a different folder. The separate `Assemblies (64-bit)` directory is for x64.
-- If Visual Studio says the reference **already exists**, cancel. Check **References → NationalInstruments.DAQmx → Properties → Path**. Replace the existing reference only if it is broken or points to the wrong architecture.
-
-Keep the working **x86** C# configuration. Set the Windows user environment variable `DMD_PYTHON` to the full path of the **64-bit** Python executable with NumPy and Pillow. Restart Visual Studio after changing it. In a new PowerShell window, verify that this prints `64` and the expected path.
-
-```powershell
-& $env:DMD_PYTHON -c "import sys, struct, numpy, PIL; print(struct.calcsize('P') * 8, sys.executable)"
-```
-
 ## 4. Edit StimEphysOscilloscopeControl.cs
 
-Line numbers refer to the unedited attachment. Use **Ctrl+F** for the quoted names as line numbers shift. Keep the existing `using System;` and `using System.IO;` at the top.
+Line numbers may differ depending on your own file. Use **Ctrl+F** for the quoted names as line numbers shift.
 
 ### (a) Add the DMD object and recording helper · lines 251–269
 
-Inside `public partial class StimEphysOscilloscopeControl`, immediately before `public struct StimState`, insert the following block once. If it is already present, change **both** occurrences of `res.16chFlt` on line 259 to `res.10chFlt`.
+Immediately before `public struct StimState`, insert the following block once.
 
 ```csharp
         public readonly DMDControl.DMD DMD = new DMDControl.DMD();
@@ -74,13 +55,13 @@ Inside `public partial class StimEphysOscilloscopeControl`, immediately before `
                 return;
             }
         }
+
+        public struct StimState...
 ```
 
 ### StartEphys(object sender)
 
-#### (b) Begin the session · lines 292–298
-
-Insert the `DMD.Begin` call between the two existing lines. Keep any unrelated setup in place.
+#### (b) Insert the `DMD.Begin` call between the two existing lines. 
 
 ```csharp
             senderWindow = (Window1)sender;
@@ -92,9 +73,7 @@ Insert the `DMD.Begin` call between the two existing lines. Keep any unrelated s
             reset_switchDisp();
 ```
 
-#### (b1) Call the recording helper · lines 326–356
-
-**Required even if (a) is already present.** The attached code still opens the behavior file directly. For a DMD run, `senderWindow.fileNameEP` must contain a **folder path**, for example `D:\Data\Fish01\Run01`. The helper creates `res.10chFlt` there and chooses `-1res.10chFlt`, `-2res.10chFlt`, etc. for later runs.
+#### (b1) Call the recording helper ·
 
 Immediately after `writeFileStreamEP = null;`, replace **only** the line `if (senderWindow.fileNameEP != null)` with these lines.
 
@@ -106,11 +85,11 @@ Immediately after `writeFileStreamEP = null;`, replace **only** the line `if (se
             else if (senderWindow.fileNameEP != null)
 ```
 
-Keep the original opening brace and the entire file-writing block below it. It now belongs to the `else if`, preserving the original filename behavior for other assays. If your UI supplies a filename prefix, update the DMD input to supply a folder before running.
+Keep the original opening brace below it so it now belongs to the `else if`. 
 
-#### (c) and (d) Start acquisition in order · lines 380–383
+#### (c) and (d) Start acquisition in order
 
-Put **(c)** `DMD.StartFeedback();` immediately before the NI task starts and **(d)** `DMD.AcquisitionStarted();` immediately before the first `stopwatch.Start();` in this method. The four lines should read as follows.
+Replace `EphysInputTask.Start(); stopwatch.Start();` with follows:
 
 ```csharp
             DMD.StartFeedback();
@@ -123,7 +102,7 @@ Put **(c)** `DMD.StartFeedback();` immediately before the NI task starts and **(
 
 #### (e) Register each incoming block · line 415
 
-Add the second line immediately after reading the 100 samples, before reading the IR camera counter. Run it on every block, including blocks before the first TTL.
+Add the second line immediately after `readData = EphysReader.ReadMultiSample(100);`:
 
 ```csharp
                 readData = EphysReader.ReadMultiSample(100);
@@ -132,7 +111,7 @@ Add the second line immediately after reading the 100 samples, before reading th
 
 #### (f) Record the camera trigger · line 435
 
-Inside the `ttt` loop, replace `if (greenTrig || redTrig) { triggerGo = true; break; }` with the following block. Keep both camera threshold checks and the existing checkbox updates.
+Inside the `ttt` loop, replace `if (greenTrig || redTrig) { triggerGo = true; break; }` with the following block. 
 
 ```csharp
                         if (greenTrig || redTrig)
@@ -145,7 +124,7 @@ Inside the `ttt` loop, replace `if (greenTrig || redTrig) { triggerGo = true; br
 
 #### (g) Decide whether to save · line 482
 
-Replace `if (senderWindow.writeOnEP && writeFileStreamEP != null)` with the following condition. Leave its body in place. Keep the separate `bool writingActive` line near line 597 for the IR camera.
+Replace `if (senderWindow.writeOnEP && writeFileStreamEP != null)` with the following condition:
 
 ```csharp
                 if (DMD.ShouldSave(senderWindow.writeOnEP) && writeFileStreamEP != null)
@@ -164,13 +143,11 @@ Find `writeFileStreamEP.Write((float)stimParam2);`. Insert **only** `DMD.SaveBlo
                 }
 ```
 
-This sends the acquisition clock to Python. Calling it inside the loop would save the same block repeatedly. Keep all ten existing writes in their original order.
-
 ### stopEphysLocal()
 
 #### (h) Stop DMD first · lines 709–712
 
-Make `DMD.Stop();` the first statement, before NI resources are released. Keep the rest of the method.
+Make `DMD.Stop();` the first statement:
 
 ```csharp
         public void stopEphysLocal()
@@ -193,21 +170,244 @@ In the existing writer cleanup block, insert `DMD.FinishReport();` just after `w
             }
 ```
 
-## 5. Check the assay and build
-
-For the Python single-pulse test, select `clmode = 20261214` and leave `UseTestTrains = false`. If your own `swimModeSwitch()` lacks this branch, insert it **after** the two branches that assign `DTT` and **before** any existing `DMD.Off()`, `DMD.Every()` or assay-specific logic. Python schedules the test pulses.
-
-```csharp
-            if (DMD.PythonEvaluation)
-            {
-                DMD.Tick(senderWindow.InstStimParams.clmode, DTT);
-                return;
-            }
-```
+## 5. Rebuild
 
 1. Choose **Build → Rebuild Solution**. If `DMDControl` is unresolved, check step 2. If `Json` or `DataMember` is unresolved, check step 3.
 2. Check the shared folder in `DMDcontrol.cs` (default `S:\DMD COMMOM`) for `applied roi.json` and `dmd pattern.json`. Close other DMD controllers. Use a fresh controller instance per run.
 3. For a bench test, select a save folder, check **Triggered**, then click **Start**. Wait for the current run’s **Drawer USB ready, NI started** message in `%TEMP%\BehaveAndScanSPIM-last-run.txt` before starting imaging. The first camera TTL should clear **Triggered** and check **Save**.
 4. With five ROIs, allow at least 110 seconds from the first TTL for the 30-second baseline and three rounds. Stop normally. Check for `res.10chFlt`, `res.10chFlt.dmd.bin`, `res.10chFlt.dmd.csv` and `res.10chFlt.dmd.status.txt` with the same run prefix. The status report counts software acknowledgments. Verify optical output separately.
 
-> **Camera TTL analysis:** This controller saves 10 float32 values per sample (40 bytes). Green AI2 and red AI3 are columns 3 and 4 (zero-based indices 2 and 3). Drawer v1.2.12’s default C# Test camera reader expects 28 values and different TTL columns. Use a reader configured for this 10-channel layout before relying on automatic alignment. Renaming the file cannot convert its contents.
+
+## 6. Using DMD in swimModeSwitch.cs
+
+The `DMD` object provides methods for controlling ROI stimulation directly
+inside individual behavioral assays. Device initialization, ROI loading,
+randomization, timing and recording are handled internally.
+
+### 6.1 Register a new assay
+
+Before using DMD in a new assay, register its `clmode` in
+`StimEphysOscilloscopeControl.cs`, immediately before `DMD.Begin()`.
+
+```csharp
+DMD.RegisterAssay(20261217);
+```
+
+Replace `20261217` with your own assay number.
+
+### 6.2 Available methods
+
+| Method | Description |
+| --- | --- |
+| `DMD.PulseOnce()` | Deliver a single pulse for a specific event. |
+| `DMD.Every()` | Deliver single pulses periodically. |
+| `DMD.PulseTrain()` | Deliver a hardware-triggered pulse train for a specific event. |
+| `DMD.EveryTrain()` | Deliver hardware-triggered pulse trains periodically. |
+| `DMD.Off()` | Interrupt the current stimulation. |
+| `DMD.Tick()` | Update the controller state and check completed stimulation. |
+| `DMD.Stop()` | Terminate the DMD session and release resources. |
+
+### 6.3 Available properties
+
+| Property | Description |
+| --- | --- |
+| `DMD.Enabled` | Whether the current assay is registered for DMD control. |
+| `DMD.Ready` | Whether acquisition and baseline requirements have been satisfied. |
+| `DMD.TrainActive` | Whether a hardware pulse train is active. |
+| `DMD.BaselineMs` | Baseline duration in milliseconds. Default is 30000. |
+| `DMD.Mode` | Control mode. Default is BNC for custom assays. |
+| `DMD.PythonEvaluation` | Whether Python controls the evaluation sequence. |
+| `DMD.SharedFolder` | Directory containing the shared ROI and calibration files. |
+
+---
+
+### 6.4 Single pulse
+
+```csharp
+DMD.PulseOnce(
+    eventId: 1,
+    durationMs: 500
+);
+```
+
+Deliver a 500 ms pulse to the next ROI in the randomized sequence.
+
+| Parameter | Description |
+| --- | --- |
+| `eventId` | Nonnegative integer identifying the stimulation event. |
+| `durationMs` | Stimulation duration in milliseconds. |
+| `roiId` | Optional ROI identifier. |
+
+Repeated calls with the same most recent `eventId` will not trigger
+another pulse. Assign a new event ID for each subsequent stimulation.
+
+For example, deliver one pulse upon entering a target area.
+
+```csharp
+if (insideTargetArea && DMD.Ready)
+{
+    DMD.PulseOnce(eventId: trialNumber, durationMs: 500);
+}
+```
+
+Here, `insideTargetArea` and `trialNumber` are variables defined by
+your own assay.
+
+### 6.5 Periodic stimulation
+
+```csharp
+DMD.Every(
+    periodMs: 10000,
+    onMs: 500
+);
+```
+
+Deliver a 500 ms pulse approximately every 10 seconds, cycling through
+the randomized ROI sequence.
+
+Call this method continuously inside `swimModeSwitch()`.
+The controller determines when the next stimulation is due.
+
+| Parameter | Description |
+| --- | --- |
+| `periodMs` | Minimum scheduling interval between stimulations in milliseconds. |
+| `onMs` | Duration of each stimulation in milliseconds. |
+| `roiId` | Optional ROI identifier. |
+
+The stimulation duration must satisfy `0 < onMs <= periodMs`.
+
+### 6.6 Single pulse train
+
+```csharp
+DMD.PulseTrain(
+    roiId: null,
+    frequencyHz: 10,
+    pulseWidthMs: 20,
+    durationMs: 1000,
+    eventId: 1
+);
+```
+
+Deliver a 1-second train containing 10 pulses, each lasting 20 ms,
+to the next randomized ROI.
+
+| Parameter | Description |
+| --- | --- |
+| `roiId` | Target ROI identifier. Use `null` for the next randomized ROI. |
+| `frequencyHz` | Pulse frequency in Hz. |
+| `pulseWidthMs` | ON duration of each individual pulse in milliseconds. |
+| `durationMs` | Total train duration in milliseconds. |
+| `eventId` | Unique identifier for the stimulation event. |
+
+Allow the previous stimulation to finish before starting a new train.
+
+### 6.7 Periodic pulse trains
+
+```csharp
+DMD.EveryTrain(
+    periodMs: 10000,
+    frequencyHz: 10,
+    pulseWidthMs: 20,
+    durationMs: 1000
+);
+```
+
+Deliver a 1-second, 10 Hz pulse train approximately every 10 seconds.
+
+The following restrictions apply to hardware-triggered trains.
+
+- BNC control mode is required.
+- The acquisition sampling rate must be 6000 Hz.
+- The frequency must be an integer between 1 and 100 Hz that divides 6000.
+- Each cycle must have at least 1 ms ON and 1 ms OFF.
+- The train duration must contain an integer number of cycles.
+- The maximum train duration is 60 seconds.
+- `periodMs` must exceed `durationMs`.
+
+These are software limits. Actual optical performance must be verified
+on the microscope.
+
+### 6.8 Stimulating a specific ROI
+
+By default, the controller loads all ROIs from `applied roi.json`,
+randomizes their order and cycles through the resulting sequence.
+
+To stimulate a specific ROI, provide its `id` from the JSON file.
+
+```csharp
+string targetROI = "74e139c2521a48b38ad5a483db089a7e";
+
+DMD.Every(
+    periodMs: 10000,
+    onMs: 500,
+    roiId: targetROI
+);
+```
+
+Use the actual ROI identifier from your experiment. The ROI identifier
+is different from the displayed ROI number, class ID and stack ID.
+
+### 6.9 Interrupting stimulation
+
+```csharp
+DMD.Off();
+```
+
+Interrupt the current pulse or pulse train in a custom C# assay.
+
+```csharp
+if (insideTargetArea)
+{
+    DMD.Every(periodMs: 10000, onMs: 500);
+}
+else
+{
+    DMD.Off();
+}
+```
+
+Avoid calling `DMD.Stop()` during normal assay logic because it closes
+the entire DMD session. Session termination is already handled by
+`stopEphysLocal()`.
+
+### 6.10 Complete example
+
+The following example implements a custom assay that delivers a 500 ms
+pulse approximately every 10 seconds after the initial baseline.
+
+```csharp
+if (senderWindow.InstStimParams.clmode == 20261217)
+{
+    if (!DMD.Ready) return;
+
+    DMD.Every(
+        periodMs: 10000,
+        onMs: 500
+    );
+
+    return;
+}
+```
+
+For periodic 10 Hz stimulation, replace `DMD.Every()` with:
+
+```csharp
+DMD.EveryTrain(
+    periodMs: 10000,
+    frequencyHz: 10,
+    pulseWidthMs: 20,
+    durationMs: 1000
+);
+```
+
+### 6.11 Important notes
+
+- Keep the existing `DMD.Tick()` call before individual assay branches.
+- Register each new DMD assay before acquisition starts.
+- The default baseline is 30 seconds.
+- All time parameters use milliseconds unless otherwise specified.
+- Stimulation events and ROI information are recorded automatically.
+- Avoid using `Thread.Sleep()` inside `swimModeSwitch()`.
+- Avoid issuing multiple stimulation methods simultaneously.
+- Hardware pulse trains require BNC mode.
+- Custom single-pulse assays support both USB and BNC modes.
